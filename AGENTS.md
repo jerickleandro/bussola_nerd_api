@@ -1,104 +1,133 @@
 # AGENTS.md — Bússola Nerd API
 
+Backend for a Brazilian pop-culture portal: news/articles, podcast episodes, reviews, movie releases and an events schedule. News is also scraped from RSS feeds, translated to pt-BR by an LLM, and published automatically.
+
+Stack: **NestJS 11 · MongoDB (Mongoose 9) · TypeScript 5 · Jest 30**. User-facing text and code comments are in Portuguese (pt-BR); identifiers are in English.
+
 ## Commands
 
 ```bash
-npm run start:dev    # dev server with watch
+npm install
+docker compose -f docker-compose-dev.yml up -d   # MongoDB on :27017 (root / password)
+cp .env.example .env                             # then fill in the values
+
+npm run start:dev    # dev server with watch (http://localhost:3000/api/v1)
 npm run build        # nest build -> dist/
-npm run start:prod   # node dist/main
-npm run test         # Jest (rootDir: src), regex: *.spec.ts
-npm run test:e2e     # Jest config: test/jest-e2e.json, regex: *.e2e-spec.ts
-npm run test:cov     # coverage
-npm run lint         # ESLint flat config (eslint.config.mjs)
+npm run lint         # ESLint with --fix (it rewrites files)
 npm run format       # Prettier (singleQuote, trailingComma: all)
+npm run test         # unit + integration specs (jest rootDir: src)
+npx jest src/modules/contents/contents.integration.spec.ts   # one file
+npx tsc --noEmit -p tsconfig.json                            # type-check only
 ```
 
-Single test file: `npx jest src/path/to/file.spec.ts` (jest rootDir is `src`)
+## Before you finish a change
+
+1. `npx tsc --noEmit -p tsconfig.json` passes.
+2. `npm run test` passes. Add or update a spec when you change behavior.
+3. `npm run lint` leaves no errors. Warnings for `no-floating-promises` and `no-unsafe-argument` are tolerated but don't add new ones.
+4. If you added an env var, update `src/config/validation.schema.ts`, the matching `src/config/*.config.ts`, and `.env.example` together.
+5. If you added or changed an endpoint, update the Postman collection in `postman/`.
 
 ## Architecture
 
-- **NestJS 11 + MongoDB (Mongoose)**
-- Entrypoint: `src/main.ts` — global prefix `api/v1`, CORS enabled, ValidationPipe (whitelist + transform + **forbidNonWhitelisted** — extra body fields → 400)
-- Config via `@nestjs/config` with `registerAs` namespaces: `app`, `database`, `jwt`, `spotify`, `scrap`, `llm`, `releasesApi`. Access via `configService.get('namespace.key')`.
-- Env validation: Joi schema at `src/config/validation.schema.ts` — **all vars required** except `JWT_EXPIRES_IN` and `LLM_MODEL`
-- `tsconfig.json` uses `module: "nodenext"` (non-default for NestJS). `nest build` and `ts-jest` handle this transparently, but if adding raw `tsc` invocations, watch for ESM interop issues.
+- **Entrypoint** `src/main.ts`: global prefix `api/v1` (`API_PREFIX`), CORS open (`origin: true`, credentials), global `ValidationPipe` with `whitelist`, `transform` and **`forbidNonWhitelisted`**. Unknown body/query fields return 400, so every accepted field needs a decorator in its DTO.
+- **Config**: `@nestjs/config` with `registerAs` namespaces `app`, `database`, `jwt`, `spotify`, `releasesApi`, `scrap`, `llm`. Read values with `configService.get('namespace.key')`; never read `process.env` outside `src/config/`.
+- **Env validation**: Joi schema in `src/config/validation.schema.ts`. Required: `MONGODB_URI`, `MONGODB_DB`, `JWT_SECRET` (min 32 chars), `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHOW_ID`, `RELEASES_API_BASE_URL`, `RELEASES_API_KEY`, `SCRAP_API_KEY`, `LLM_API_KEY`. Everything else has a default. The app does not boot if any required one is missing.
+- **TypeScript**: `module: "nodenext"`. `nest build` and `ts-jest` handle it; raw `tsc`/`ts-node` invocations may hit ESM interop issues. Use `import type` for interfaces injected via tokens (required by `isolatedModules` + decorators).
 
-## Auth & Guards (global)
+### Modules (`src/modules/`)
 
-Two `APP_GUARD` registered in `app.module.ts`:
-1. `JwtAuthGuard` — requires valid JWT on **every** route by default
-2. `RolesGuard` — checks `@Roles()` decorator; passes if no roles specified on handler
+| Module | Routes (`/api/v1/...`) | Notes |
+|---|---|---|
+| `auth` | `POST /auth/login`, `GET /auth/me` | JWT (passport-jwt). Payload: `sub`, `email`, `role` |
+| `users` | `/users` CRUD | ADMIN only. Soft delete (`active: false`). bcrypt, 10 rounds |
+| `categories` | `/categories` CRUD | Soft delete (`isActive: false`). Slugs starting with `podcast-` are excluded from scraping |
+| `contents` | `/contents` CRUD | `NEWS` \| `ARTICLE`, `DRAFT` \| `PUBLISHED`. GET/PATCH by **slug**, DELETE by **id**. `?categories=<slug>` filters by category slug |
+| `podcasts` | `/podcasts/episodes`, `/podcasts/:id`, `POST /podcasts/create`, `POST /podcasts/trigger` | `trigger` imports episodes from the Anchor RSS feed (`PODCAST_FEED_URL`); dedup by `spotifyId` (= RSS guid) |
+| `reviews` | `/reviews`, `/reviews/reviewer?reviewer=<id>` | Types `FILME`, `SERIE`, `GAME`, `LIVRO`. Validates that every user in `scores`/`reviewer` exists |
+| `releases` | `GET /releases?year=&month=`, `POST /releases/sync` | Whole controller is `@Public()`. Live calls to TheMovieDB `/movie/upcoming` (pt-BR, region BR); nothing is stored |
+| `schedule` | `/schedule` CRUD | Events `ANIME`, `LIVE`, `EPISODE`, `VIDEO`. GET/PATCH by **slug**, DELETE by **id**. Sorted by `eventDate` asc |
+| `scrap` | `POST /scrap/trigger` (ADMIN) | News scraping pipeline, see below |
+| `integration` | `POST /internal/import/news` | For an external scraper. `@Public()` + `ApiKeyGuard` (`x-api-key` = `SCRAP_API_KEY`) |
+| `health` | `GET /health/status` | Not `@Public()`: currently requires a JWT |
 
-Exempt routes via `@Public()` decorator (skips both guards).
-Internal integration endpoint (`POST /internal/import/news`) uses `@Public()` + `@UseGuards(ApiKeyGuard)` — passes `x-api-key` header.
-
-Roles: `ADMIN`, `EDITOR` (enum in `src/common/enums/role.enum.ts`).
-
-## Module structure (per module)
+### Per-module layout
 
 ```
 module/
 ├── domain/
-│   ├── interfaces/
-│   │   └── *.repository.interface.ts   # interface + injection token (string constant)
-│   └── *.service.ts                     # injects repository via @Inject(TOKEN)
+│   ├── interfaces/*.repository.interface.ts   # interface + injection token (string constant)
+│   └── *.service.ts                           # injects the repository via @Inject(TOKEN)
 ├── infra/
-│   ├── schemas/                         # @nestjs/mongoose @Schema classes
-│   └── *.repository.ts                  # implements interface, uses @InjectModel()
-├── dto/                                 # class-validator DTOs
+│   ├── schemas/*.schema.ts                    # @Schema classes, always { timestamps: true }
+│   └── *.repository.ts                        # implements the interface with @InjectModel()
+├── dto/                                       # class-validator DTOs
 ├── *.controller.ts
-└── *.module.ts                          # wires TOKEN -> useClass: MongooseRepository
+└── *.module.ts                                # { provide: TOKEN, useClass: XMongooseRepository }
 ```
 
-Repository injection tokens are exported string constants (e.g. `USERS_REPOSITORY`, `CONTENTS_REPOSITORY`, `LLM_PROVIDER`). Services inject repositories via `@Inject(TOKEN)` — never via class directly.
+Deviations that already exist (don't copy them into new code): `podcasts` keeps DTOs and an RSS parser under `domain/`; `releases` has no repository; `scrap` and `integration` keep their service at the module root.
 
-Provider interfaces (e.g. `LlmProvider`, `SpotifyProvider`) live in `src/shared/providers/`.
+### Shared providers (`src/shared/providers/`)
 
-## ESLint
+- **LLM** (`llm/`): token `LLM_PROVIDER` resolves to `AiGateway`, which routes to the provider named by `LLM_PROVIDER` env (default `openrouter`). `OpenRouterProvider` calls `/chat/completions` with plain `fetch` (no SDK, no LangChain) and expects a JSON reply with `translatedTitle`, `translatedText`, `summary`, `categorySlug`, `tags`. To add a provider: implement `LlmProvider` and register it in the `AiGateway` list inside `llm.module.ts`.
+- **Releases API** (`releases-api/`): token `RELEASES_API_PROVIDER`, `HttpReleasesApiProvider` (TheMovieDB, bearer token in `RELEASES_API_KEY`).
+- **Spotify** (`spotify/`): stub, `fetchEpisodes()` returns `[]` and is not wired into any module. Podcasts come from the RSS feed instead.
 
-Flat config at `eslint.config.mjs`. Uses `recommendedTypeChecked` rules from `typescript-eslint`. Key overrides:
-- `@typescript-eslint/no-explicit-any`: **off**
-- `@typescript-eslint/no-floating-promises`: **warn**
-- `@typescript-eslint/no-unsafe-argument`: **warn**
-- Prettier integrated as ESLint rule
+External HTTP calls use the global `fetch`. Wrap upstream failures in `HttpException(..., HttpStatus.BAD_GATEWAY)`.
 
-## Repo conventions
+## Auth & guards
 
-- Repositories use `.lean().exec()` on queries (plain JS objects, not Mongoose docs)
-- `create()` uses `new this.model(data).save()`
-- `update()` uses `.findByIdAndUpdate(id, data, { new: true }).lean().exec()`
-- Soft-delete for users: `remove()` sets `{ active: false }` via `update()`
-- Content slugs auto-generated from title; collision-handled by appending `-${Date.now()}`
+Two global `APP_GUARD`s in `app.module.ts`, in this order:
+1. `JwtAuthGuard`: every route requires a valid `Authorization: Bearer <jwt>` by default.
+2. `RolesGuard`: enforces `@Roles(...)`. With no `@Roles`, any authenticated user passes.
 
-## Dependencies & DB
+- `@Public()` (handler or class) skips **both** guards.
+- Roles: `ADMIN`, `EDITOR` (`src/common/enums/role.enum.ts`). Read endpoints for content are usually `@Public()`; writes use `@Roles(Role.EDITOR, Role.ADMIN)`; users and scraping use `@Roles(Role.ADMIN)`.
+- `req.user` has the shape `{ userId, email, role }` (from `JwtStrategy.validate`).
+- Machine-to-machine endpoints: `@Public()` + `@UseGuards(ApiKeyGuard)`.
 
-- MongoDB via Docker: `docker compose -f docker-compose-dev.yml up` (port 27017, auth: root/password)
-- `.env` is gitignored; copy `.env.example`
-- bcrypt for password hashing (salt rounds: 10)
-- class-validator + class-transformer for DTO validation
-- LangChain + Gemini for LLM (`@langchain/google`, `@langchain/core`)
-- Cheerio for RSS/HTML parsing
-- `@nestjs/schedule` for cron jobs
+## Scrap pipeline (`src/modules/scrap/`)
 
-## Scrap Module (`src/modules/scrap/`)
+1. **Trigger**: `ScrapScheduler` with `@Cron('0 */12 * * *')` (hardcoded; `SCRAP_CRON` is validated but not used yet), or `POST /scrap/trigger`.
+2. **Portals**: the `portals` list in `src/config/scrap.config.ts` (Den of Geek, IGN Brasil, Slashdot, TechCrunch). Only `type: 'rss'` exists (`ParserFactory` → `RssParser`, Cheerio in XML mode, RSS and Atom).
+3. **Dedup**: a `ScrapedArticle` is saved per item; items whose `guid` or `url` already exist are skipped.
+4. **LLM**: translates title and text to pt-BR (text ≤ 1200 chars), summary ≤ 600 chars, picks one category slug from the active categories and 3–5 tags from `tagTopics` in `scrap.config.ts`.
+5. **Save**: creates a `Content` with `type: NEWS`, `status: PUBLISHED`, `isCurated: false` (published with no human review), then marks the `ScrapedArticle` as `processed` or stores `error`. Articles that failed are not retried on later runs.
 
-Automated news scraping pipeline:
-- **Cron**: `@Cron('0 */12 * * *')` triggers every 12h (configurable via `SCRAP_CRON`)
-- **Manual trigger**: `POST /api/v1/scrap/trigger`
-- **Portals**: Den of Geek (`/feed/`), IGN Brasil (`/feed.xml`) — RSS feeds
-- **Pipeline**: Fetch RSS → Parse → Dedup check → LangChain Gemini summarize/translate → Save as Content
-- **Dedup**: Checks `originalSourceUrl` (sparse unique) + title regex match
-- **LLM**: LangChain Gemini (`ChatGoogle`) translates en→pt-BR, summarizes to 600 chars
-- **Schema**: `ScrapedArticle` tracks raw articles, processing status, errors
+To add a portal, append to `portals` in `scrap.config.ts`. To add a new source type, implement `ContentParser` and add a case to `ParserFactory`.
+
+## Code conventions
+
+- Services inject repositories with `@Inject(TOKEN)`, never by class. Tokens are exported string constants (`USERS_REPOSITORY`, `CONTENTS_REPOSITORY`, `SCHEDULE_REPOSITORY`, `LLM_PROVIDER`, ...).
+- To use another module's data, import that module and inject its exported service or token. Don't register another module's schema with `MongooseModule.forFeature` again.
+- Repository queries: `.lean().exec()`. `create()`: `new this.model(data).save()`. Updates: `findByIdAndUpdate` / `findOneAndUpdate(filter, data, { new: true }).lean().exec()`.
+- Pagination: `page` starts at 1, `limit` defaults to 20 and is clamped to 1–50 in the repository. Sort newest first (`createdAt: -1`), except schedule.
+- Slugs: normalize NFD, strip accents, lowercase, non-alphanumerics → `-`. On collision append `-${Date.now()}`. (`ContentsService.create` still uses a simpler replace; prefer the normalized version in new code.)
+- DTOs: `class-validator` decorators on every field; `@Transform` + `@IsInt` for numeric query params; `PartialType` from `@nestjs/mapped-types` for update DTOs.
+- Not found: some handlers return `null` or `{ message }` with status 200. New code should throw `NotFoundException`.
+- Logging: `new Logger(ClassName.name)`; no `console.log`.
+- Commits follow Conventional Commits (`feat:`, `fix:`, `refactor:`, `style:`), in English.
 
 ## Tests
 
-- Unit tests: `*.spec.ts` alongside source in `src/`
-- Integration-style tests (e.g. `contents.integration.spec.ts`) also live in `src/`, not `test/` — they use `@nestjs/testing` + supertest with mocked repositories and a `MockAuthGuard`
-- E2e tests: `test/` directory, config at `test/jest-e2e.json`, regex `*.e2e-spec.ts`
-- When writing tests, replicate the `APP_GUARD` + `ValidationPipe` setup (see `contents.integration.spec.ts` as reference)
+- Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
+- Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
+- E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
+- Coverage is low: only `contents` and `AppController` have specs.
 
-## Stubs (not yet implemented)
+## Gotchas
 
-- Spotify, Releases API providers return mock data
-- `ReleasesModule` returns empty arrays
+- `.env.example` sets `MONGODB_URI=mongodb://localhost:27017`, but the dev container requires auth. Use `mongodb://root:password@localhost:27017/?authSource=admin`.
+- There are two identical `User` schemas: `users/infra/schemas/user.schema.ts` is the one in use, `users/schemas/user.schema.ts` is dead code.
+- `GET /users` returns `passwordHash`; `validateUser` does not check `active`. Be careful when touching auth.
+- Public content endpoints do not filter by `status`, so drafts are visible.
+- `PATCH /users/:id` accepts `password` (via `PartialType`) but never hashes or saves it.
+- `npm run lint` runs with `--fix` and modifies files. Review the diff afterwards.
+
+## Boundaries
+
+- **Never** commit `.env` or real keys (OpenRouter, TheMovieDB, Spotify, `SCRAP_API_KEY`, `JWT_SECRET`).
+- **Ask first** before: changing a Mongoose schema in a way that affects existing documents (renaming/removing fields, new `unique` indexes), changing guard or role behavior, adding a dependency, or editing the LLM prompt in `openrouter.provider.ts` (it controls what gets published automatically).
+- **Don't** run `POST /scrap/trigger` or the scrap pipeline against real APIs just to test: it spends LLM credits and publishes content. Mock `LLM_PROVIDER` instead.
+- Keep this file current: when you change a command, module, env var or convention described here, update it in the same change.
