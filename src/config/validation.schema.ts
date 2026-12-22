@@ -29,6 +29,7 @@ export const validationSchema = Joi.object({
   // Serviço de scrap
   SCRAP_API_KEY: Joi.string().required(),
   SCRAP_CRON: Joi.string().default('0 */12 * * *'),
+  SCRAP_CRON_ENABLED: Joi.boolean().default(false),
 
   // LLM (AI Gateway -> OpenRouter por padrão)
   LLM_PROVIDER: Joi.string().default('openrouter'),

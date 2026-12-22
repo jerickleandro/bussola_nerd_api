@@ -8,7 +8,8 @@ Stack: **NestJS 11 · MongoDB (Mongoose 9) · TypeScript 5 · Jest 30**. User-fa
 
 ```bash
 npm install
-docker compose -f docker-compose-dev.yml up -d   # MongoDB on :27017 (root / password)
+docker compose up -d                             # MongoDB on :27017 (root / password)
+docker compose --profile app up -d --build       # MongoDB + API from the production image
 cp .env.example .env                             # then fill in the values
 
 npm run start:dev    # dev server with watch (http://localhost:3000/api/v1)
@@ -25,7 +26,7 @@ npx tsc --noEmit -p tsconfig.json                            # type-check only
 1. `npx tsc --noEmit -p tsconfig.json` passes.
 2. `npm run test` passes. Add or update a spec when you change behavior.
 3. `npm run lint` leaves no errors. Warnings for `no-floating-promises` and `no-unsafe-argument` are tolerated but don't add new ones.
-4. If you added an env var, update `src/config/validation.schema.ts`, the matching `src/config/*.config.ts`, and `.env.example` together.
+4. If you added an env var, update `src/config/validation.schema.ts`, the matching `src/config/*.config.ts`, `.env.example`, `deploy/.env.production.example` and the deploy wiring (`ci-cd.yml` + `deploy/render-env.sh`) together.
 5. If you added or changed an endpoint, update the Postman collection in `postman/`.
 
 ## Architecture
@@ -89,13 +90,21 @@ Two global `APP_GUARD`s in `app.module.ts`, in this order:
 
 ## Scrap pipeline (`src/modules/scrap/`)
 
-1. **Trigger**: `ScrapScheduler` with `@Cron('0 */12 * * *')` (hardcoded; `SCRAP_CRON` is validated but not used yet), or `POST /scrap/trigger`.
+1. **Trigger**: `ScrapScheduler` with `@Cron('0 */12 * * *')` (hardcoded; `SCRAP_CRON` is validated but not used yet), or `POST /scrap/trigger`. The cron only runs when `SCRAP_CRON_ENABLED=true` (default `false`; keep it off locally, on in production).
 2. **Portals**: the `portals` list in `src/config/scrap.config.ts` (Den of Geek, IGN Brasil, Slashdot, TechCrunch). Only `type: 'rss'` exists (`ParserFactory` → `RssParser`, Cheerio in XML mode, RSS and Atom).
 3. **Dedup**: a `ScrapedArticle` is saved per item; items whose `guid` or `url` already exist are skipped.
 4. **LLM**: translates title and text to pt-BR (text ≤ 1200 chars), summary ≤ 600 chars, picks one category slug from the active categories and 3–5 tags from `tagTopics` in `scrap.config.ts`.
 5. **Save**: creates a `Content` with `type: NEWS`, `status: PUBLISHED`, `isCurated: false` (published with no human review), then marks the `ScrapedArticle` as `processed` or stores `error`. Articles that failed are not retried on later runs.
 
 To add a portal, append to `portals` in `scrap.config.ts`. To add a new source type, implement `ContentParser` and add a case to `ParserFactory`.
+
+## Environments & deploy
+
+- **Local**: `.env` (from `.env.example`) + `docker-compose.yml` (Mongo; `--profile app` also runs the API image).
+- **Production**: Oracle Cloud VM running `deploy/docker-compose.prod.yml` (API + Caddy for HTTPS), MongoDB Atlas. Config lives in the GitHub environment `production` (sensitive values as Secrets, the rest as Variables); on each deploy `deploy/render-env.sh` renders `.env.production` + `.env` (`DOMAIN`) and the workflow copies them to `~/bussola-nerd/`. Reference list: `deploy/.env.production.example`.
+- **Image**: multi-stage `Dockerfile` (Node 24 alpine, non-root, `HEALTHCHECK` that accepts any status < 500 since routes need a JWT). Built for `linux/arm64` and `linux/amd64`.
+- **CI/CD**: `.github/workflows/ci-cd.yml`. PRs: type-check + tests (lint is informational until the existing errors are fixed). Push to `main`: push image to `ghcr.io/jerickleandro/bussola_nerd_api:sha-<7>` and `:latest`, then SSH into the VM and run `deploy/deploy.sh <tag>`, which waits for the healthcheck and rolls back to `.last-deployed-tag` on failure. SSH secrets: `OCI_HOST`, `OCI_USER`, `OCI_SSH_KEY`, `OCI_KNOWN_HOSTS`. Changing a secret/variable only reaches the VM on the next deploy run.
+- New env vars must also go into `deploy/.env.production.example`, the `env:` block of the deploy job and the `REQUIRED`/`OPTIONAL` lists in `deploy/render-env.sh`. Setup guide: `deploy/README.md`.
 
 ## Code conventions
 
@@ -114,11 +123,11 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
 - Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
 - E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
-- Coverage is low: only `contents` and `AppController` have specs.
+- Coverage is low: only `contents`, `ScrapScheduler` and `AppController` have specs.
 
 ## Gotchas
 
-- `.env.example` sets `MONGODB_URI=mongodb://localhost:27017`, but the dev container requires auth. Use `mongodb://root:password@localhost:27017/?authSource=admin`.
+- `LLM_PROVIDER` must be a name registered in `AiGateway` (only `openrouter`). Gemini runs through that same provider by pointing `LLM_API_BASE_URL` at its OpenAI-compatible endpoint; `LLM_PROVIDER=gemini` makes the app fail to boot.
 - There are two identical `User` schemas: `users/infra/schemas/user.schema.ts` is the one in use, `users/schemas/user.schema.ts` is dead code.
 - `GET /users` returns `passwordHash`; `validateUser` does not check `active`. Be careful when touching auth.
 - Public content endpoints do not filter by `status`, so drafts are visible.
