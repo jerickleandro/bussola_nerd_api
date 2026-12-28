@@ -14,10 +14,11 @@ export const validationSchema = Joi.object({
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('1h'),
 
-  // Spotify
-  SPOTIFY_CLIENT_ID: Joi.string().required(),
-  SPOTIFY_CLIENT_SECRET: Joi.string().required(),
-  SPOTIFY_SHOW_ID: Joi.string().required(),
+  // Spotify: opcionais enquanto o HttpSpotifyProvider não estiver em uso
+  // (os episódios vêm do feed RSS em PODCAST_FEED_URL)
+  SPOTIFY_CLIENT_ID: Joi.string().optional(),
+  SPOTIFY_CLIENT_SECRET: Joi.string().optional(),
+  SPOTIFY_SHOW_ID: Joi.string().optional(),
 
   // Feed RSS do podcast (Anchor/Spotify for Podcasters)
   PODCAST_FEED_URL: Joi.string().uri().optional(),

@@ -33,7 +33,7 @@ npx tsc --noEmit -p tsconfig.json                            # type-check only
 
 - **Entrypoint** `src/main.ts`: global prefix `api/v1` (`API_PREFIX`), CORS open (`origin: true`, credentials), global `ValidationPipe` with `whitelist`, `transform` and **`forbidNonWhitelisted`**. Unknown body/query fields return 400, so every accepted field needs a decorator in its DTO.
 - **Config**: `@nestjs/config` with `registerAs` namespaces `app`, `database`, `jwt`, `spotify`, `releasesApi`, `scrap`, `llm`. Read values with `configService.get('namespace.key')`; never read `process.env` outside `src/config/`.
-- **Env validation**: Joi schema in `src/config/validation.schema.ts`. Required: `MONGODB_URI`, `MONGODB_DB`, `JWT_SECRET` (min 32 chars), `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHOW_ID`, `RELEASES_API_BASE_URL`, `RELEASES_API_KEY`, `SCRAP_API_KEY`, `LLM_API_KEY`. Everything else has a default. The app does not boot if any required one is missing.
+- **Env validation**: Joi schema in `src/config/validation.schema.ts`. Required: `MONGODB_URI`, `MONGODB_DB`, `JWT_SECRET` (min 32 chars), `RELEASES_API_BASE_URL`, `RELEASES_API_KEY`, `SCRAP_API_KEY`, `LLM_API_KEY`. Everything else has a default. The app does not boot if any required one is missing.
 - **TypeScript**: `module: "nodenext"`. `nest build` and `ts-jest` handle it; raw `tsc`/`ts-node` invocations may hit ESM interop issues. Use `import type` for interfaces injected via tokens (required by `isolatedModules` + decorators).
 
 ### Modules (`src/modules/`)
@@ -73,7 +73,7 @@ Deviations that already exist (don't copy them into new code): `podcasts` keeps 
 
 - **LLM** (`llm/`): token `LLM_PROVIDER` resolves to `AiGateway`, which routes to the provider named by `LLM_PROVIDER` env (default `openrouter`). `OpenRouterProvider` calls `/chat/completions` with plain `fetch` (no SDK, no LangChain) and expects a JSON reply with `translatedTitle`, `translatedText`, `summary`, `categorySlug`, `tags`. To add a provider: implement `LlmProvider` and register it in the `AiGateway` list inside `llm.module.ts`.
 - **Releases API** (`releases-api/`): token `RELEASES_API_PROVIDER`, `HttpReleasesApiProvider` (TheMovieDB, bearer token in `RELEASES_API_KEY`).
-- **Spotify** (`spotify/`): stub, `fetchEpisodes()` returns `[]` and is not wired into any module. Podcasts come from the RSS feed instead.
+- **Spotify** (`spotify/`): stub, `fetchEpisodes()` returns `[]` and is not wired into any module. Podcasts come from the RSS feed instead (`PODCAST_FEED_URL`), so `SPOTIFY_*` env vars are optional.
 
 External HTTP calls use the global `fetch`. Wrap upstream failures in `HttpException(..., HttpStatus.BAD_GATEWAY)`.
 
@@ -123,7 +123,7 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
 - Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
 - E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
-- Coverage is low: only `contents`, `ScrapScheduler` and `AppController` have specs.
+- Coverage is low: only `contents`, `ScrapScheduler`, the env `validationSchema` and `AppController` have specs.
 
 ## Gotchas
 

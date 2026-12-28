@@ -53,7 +53,6 @@ workflow os copia para a VM (`chmod 600`). A VM é descartável: recriada, basta
    | `OCI_KNOWN_HOSTS` | saída do `ssh-keyscan` |
    | `MONGODB_URI` | connection string do Atlas |
    | `JWT_SECRET` | `openssl rand -base64 48` |
-   | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHOW_ID` | credenciais do Spotify |
    | `RELEASES_API_KEY` | bearer token do TheMovieDB |
    | `SCRAP_API_KEY` | `openssl rand -hex 32` |
    | `LLM_API_KEY` | chave do Google AI Studio |
@@ -69,6 +68,9 @@ workflow os copia para a VM (`chmod 600`). A VM é descartável: recriada, basta
    | `LLM_API_BASE_URL` | não | `https://generativelanguage.googleapis.com/v1beta/openai` |
    | `LLM_MODEL` | não | modelo Flash do Gemini |
    | `LLM_PROVIDER`, `LLM_MAX_TOKENS`, `API_PREFIX`, `JWT_EXPIRES_IN`, `PODCAST_FEED_URL`, `SCRAP_CRON` | não | vazias usam o default do `validation.schema.ts` |
+
+   `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` e `SPOTIFY_SHOW_ID` são opcionais (secrets) e
+   não são usados hoje: os episódios vêm do feed RSS em `PODCAST_FEED_URL`.
 
    Sem domínio próprio, `<ip-com-hifens>.sslip.io` já aponta para o IP e recebe certificado
    HTTPS válido. Valores não podem conter aspas simples nem quebra de linha. Se faltar algo

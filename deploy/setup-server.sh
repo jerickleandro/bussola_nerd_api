@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Preparação única da VM (Oracle Cloud, Ubuntu 22.04/24.04, ARM ou AMD).
+# Preparação única da VM (Ubuntu 22.04/24.04, ARM ou x86; Oracle Cloud, Google Cloud etc.).
 # Rode como o usuário padrão (ubuntu):  bash setup-server.sh
 set -euo pipefail
 
@@ -9,21 +9,38 @@ if ! command -v docker >/dev/null; then
 fi
 sudo usermod -aG docker "$USER"
 
-echo ">> Liberando 80 e 443 no iptables da imagem Oracle"
-# As imagens Ubuntu da Oracle bloqueiam tudo além do SSH no iptables local,
-# além da Security List da VCN (que deve ser liberada no console).
-for port in 80 443; do
-  sudo iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null ||
-    sudo iptables -I INPUT 6 -p tcp -m state --state NEW --dport "$port" -j ACCEPT
-done
-sudo iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null ||
-  sudo iptables -I INPUT 6 -p udp --dport 443 -j ACCEPT
-if ! command -v netfilter-persistent >/dev/null; then
-  echo iptables-persistent iptables-persistent/autosave_v4 boolean true | sudo debconf-set-selections
-  echo iptables-persistent iptables-persistent/autosave_v6 boolean true | sudo debconf-set-selections
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent >/dev/null
+# As imagens Ubuntu da Oracle têm uma regra REJECT no INPUT que bloqueia tudo além
+# do SSH (além da Security List da VCN). Outros provedores (ex.: Google Cloud) não
+# têm essa regra e controlam as portas só no firewall da nuvem.
+reject_line="$(sudo iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" {print $1; exit}')"
+if [ -n "$reject_line" ]; then
+  echo ">> Liberando 80 e 443 no iptables (regra REJECT na linha $reject_line)"
+  sudo iptables -C INPUT -p tcp --dport 80 -j ACCEPT 2>/dev/null ||
+    sudo iptables -I INPUT "$reject_line" -p tcp --dport 80 -j ACCEPT
+  sudo iptables -C INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null ||
+    sudo iptables -I INPUT "$reject_line" -p tcp --dport 443 -j ACCEPT
+  sudo iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null ||
+    sudo iptables -I INPUT "$reject_line" -p udp --dport 443 -j ACCEPT
+  if ! command -v netfilter-persistent >/dev/null; then
+    echo iptables-persistent iptables-persistent/autosave_v4 boolean true | sudo debconf-set-selections
+    echo iptables-persistent iptables-persistent/autosave_v6 boolean true | sudo debconf-set-selections
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent >/dev/null
+  fi
+  sudo netfilter-persistent save
+else
+  echo ">> iptables sem regra REJECT: portas controladas só pelo firewall da nuvem"
 fi
-sudo netfilter-persistent save
+
+if [ "$(swapon --show | wc -l)" -eq 0 ] && [ "$(awk '/MemTotal/ {print $2}' /proc/meminfo)" -lt 2000000 ]; then
+  echo ">> Criando 2 GB de swap (VM com menos de 2 GB de RAM)"
+  sudo fallocate -l 2G /swapfile
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile >/dev/null
+  sudo swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+  echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf >/dev/null
+  sudo sysctl -p /etc/sysctl.d/99-swappiness.conf >/dev/null
+fi
 
 echo ">> Criando ~/bussola-nerd"
 mkdir -p "$HOME/bussola-nerd"
