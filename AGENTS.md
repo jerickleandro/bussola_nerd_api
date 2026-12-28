@@ -20,6 +20,7 @@ npm run test         # unit + integration specs (jest rootDir: src)
 npx jest src/modules/contents/contents.integration.spec.ts   # one file
 npx tsc --noEmit -p tsconfig.json                            # type-check only
 npm run llm:test     # one real LLM call with a sample article (uses .env; no DB, publishes nothing)
+npm run seed         # idempotent: default categories + first ADMIN (asks name/email/password in the terminal)
 ```
 
 ## Before you finish a change
@@ -106,6 +107,7 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - **Production**: Oracle Cloud VM running `deploy/docker-compose.prod.yml` (API + Caddy for HTTPS), MongoDB Atlas. Config lives in the GitHub environment `production` (sensitive values as Secrets, the rest as Variables); on each deploy `deploy/render-env.sh` renders `.env.production` + `.env` (`DOMAIN`) and the workflow copies them to `~/bussola-nerd/`. Reference list: `deploy/.env.production.example`.
 - **Image**: multi-stage `Dockerfile` (Node 24 alpine, non-root, `HEALTHCHECK` that accepts any status < 500 since routes need a JWT). Built for `linux/arm64` and `linux/amd64`.
 - **CI/CD**: `.github/workflows/ci-cd.yml`. PRs: type-check + tests (lint is informational until the existing errors are fixed). Push to `main`: push image to `ghcr.io/jerickleandro/bussola_nerd_api:sha-<7>` and `:latest`, then SSH into the VM and run `deploy/deploy.sh <tag>`, which waits for the healthcheck and rolls back to `.last-deployed-tag` on failure. SSH secrets: `OCI_HOST`, `OCI_USER`, `OCI_SSH_KEY`, `OCI_KNOWN_HOSTS`. Changing a secret/variable only reaches the VM on the next deploy run.
+- **First data**: production starts empty. Run `docker exec -it bussola_api node dist/scripts/seed` on the VM to create the default categories (`src/scripts/seed-categories.ts`) and the first ADMIN; it never changes existing records.
 - New env vars must also go into `deploy/.env.production.example`, the `env:` block of the deploy job and the `REQUIRED`/`OPTIONAL` lists in `deploy/render-env.sh`. Setup guide: `deploy/README.md`.
 
 ## Code conventions
