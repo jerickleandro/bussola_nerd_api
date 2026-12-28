@@ -187,6 +187,27 @@ describe('Contents — Integration', () => {
         expect.objectContaining({ page: 2, limit: 5 }),
       );
     });
+
+    it('should pass order to repository', async () => {
+      mockRepository.findAll.mockResolvedValue([]);
+
+      await request(app.getHttpServer())
+        .get('/api/v1/contents')
+        .query({ order: 'recent' });
+
+      expect(mockRepository.findAll).toHaveBeenCalledWith(
+        expect.objectContaining({ order: 'recent' }),
+      );
+    });
+
+    it('should reject invalid order', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/contents')
+        .query({ order: 'random' });
+
+      expect(res.status).toBe(400);
+      expect(mockRepository.findAll).not.toHaveBeenCalled();
+    });
   });
 
   describe('GET /api/v1/contents/:slug', () => {

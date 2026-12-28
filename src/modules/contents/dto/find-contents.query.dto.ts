@@ -6,6 +6,13 @@ export enum ContentTypeQuery {
   ARTICLE = 'ARTICLE',
 }
 
+export enum ContentsOrder {
+  // Mais recentes primeiro, intercalando as fontes dentro de cada dia
+  MIXED = 'mixed',
+  // Só mais recentes primeiro (ordem de criação)
+  RECENT = 'recent',
+}
+
 export class FindContentsQueryDto {
   @IsOptional()
   @IsString()
@@ -31,4 +38,9 @@ export class FindContentsQueryDto {
   @IsInt()
   @Min(1)
   limit?: number;
+
+  // padrão: mixed
+  @IsOptional()
+  @IsEnum(ContentsOrder)
+  order?: ContentsOrder;
 }

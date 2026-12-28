@@ -409,7 +409,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{apiUrl}}/contents?type=NEWS&categories={{categorySlug}}&page=1&limit=10",
+              "raw": "{{apiUrl}}/contents?type=NEWS&categories={{categorySlug}}&order=mixed&page=1&limit=10",
               "host": [
                 "{{apiUrl}}"
               ],
@@ -424,6 +424,11 @@
                 {
                   "key": "categories",
                   "value": "{{categorySlug}}"
+                },
+                {
+                  "key": "order",
+                  "value": "mixed",
+                  "description": "mixed (padrão): intercala as fontes dentro de cada dia | recent: só mais recentes primeiro"
                 },
                 {
                   "key": "page",

@@ -47,7 +47,7 @@ npm run news:claude -- --dry-run   # manual: process pending scraped news with t
 | `auth` | `POST /auth/login`, `GET /auth/me` | JWT (passport-jwt). Payload: `sub`, `email`, `role` |
 | `users` | `/users` CRUD | ADMIN only. Soft delete (`active: false`). bcrypt, 10 rounds |
 | `categories` | `/categories` CRUD | Soft delete (`isActive: false`). Slugs starting with `podcast-` are excluded from scraping |
-| `contents` | `/contents` CRUD | `NEWS` \| `ARTICLE`, `DRAFT` \| `PUBLISHED`. GET/PATCH by **slug**, DELETE by **id**. `?categories=<slug>` filters by category slug |
+| `contents` | `/contents` CRUD | `NEWS` \| `ARTICLE`, `DRAFT` \| `PUBLISHED`. GET/PATCH by **slug**, DELETE by **id**. `?categories=<slug>` filters by category slug. `?order=mixed` (default) interleaves sources within each day, `?order=recent` is plain newest first (see below) |
 | `podcasts` | `/podcasts/episodes`, `/podcasts/:id`, `POST /podcasts/create`, `POST /podcasts/trigger` | `trigger` imports episodes from the Anchor RSS feed (`PODCAST_FEED_URL`); dedup by `spotifyId` (= RSS guid) |
 | `reviews` | `/reviews`, `/reviews/reviewer?reviewer=<id>` | Types `FILME`, `SERIE`, `GAME`, `LIVRO`. Validates that every user in `scores`/`reviewer` exists |
 | `releases` | `GET /releases?year=&month=`, `POST /releases/sync` | Whole controller is `@Public()`. Live calls to TheMovieDB `/movie/upcoming` (pt-BR, region BR); nothing is stored |
@@ -119,7 +119,8 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Services inject repositories with `@Inject(TOKEN)`, never by class. Tokens are exported string constants (`USERS_REPOSITORY`, `CONTENTS_REPOSITORY`, `SCHEDULE_REPOSITORY`, `LLM_PROVIDER`, ...).
 - To use another module's data, import that module and inject its exported service or token. Don't register another module's schema with `MongooseModule.forFeature` again.
 - Repository queries: `.lean().exec()`. `create()`: `new this.model(data).save()`. Updates: `findByIdAndUpdate` / `findOneAndUpdate(filter, data, { new: true }).lean().exec()`.
-- Pagination: `page` starts at 1, `limit` defaults to 20 and is clamped to 1–50 in the repository. Sort newest first (`createdAt: -1`), except schedule.
+- Pagination: `page` starts at 1, `limit` defaults to 20 and is clamped to 1–50 in the repository. Sort newest first (`createdAt: -1`), except schedule and the default `contents` listing.
+- `GET /contents` defaults to `order=mixed` (`infra/mixed-sources.pipeline.ts`): an aggregation that groups by day (`publishedAt` or `createdAt`, America/Sao_Paulo) and source (`originalSourceName`, or `bussola` for own content), numbers items inside each group with `$setWindowFields` (MongoDB 5+) and sorts by day desc, that number, then date. Each page alternates sources without pulling older days up, and `skip`/`limit` stay stable. `aggregate` does not cast types, so filters must already use the stored types (`categoryId` is a string).
 - Slugs: normalize NFD, strip accents, lowercase, non-alphanumerics → `-`. On collision append `-${Date.now()}`. (`ContentsService.create` still uses a simpler replace; prefer the normalized version in new code.)
 - DTOs: `class-validator` decorators on every field; `@Transform` + `@IsInt` for numeric query params; `PartialType` from `@nestjs/mapped-types` for update DTOs.
 - Not found: some handlers return `null` or `{ message }` with status 200. New code should throw `NotFoundException`.
@@ -131,7 +132,7 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
 - Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
 - E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
-- Coverage is low: only `contents`, `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the Swagger basic-auth middleware, the `claude-news` script (CLI provider and args), the env `validationSchema`, the seed categories and `AppController` have specs.
+- Coverage is low: only `contents` (including the mixed-sources pipeline), `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the Swagger basic-auth middleware, the env `validationSchema`, the seed categories and `AppController` have specs.
 
 ## Gotchas
 
