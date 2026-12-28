@@ -5,7 +5,11 @@ import {
   CreateContentInput,
 } from '../domain/interfaces/contents.repository.interface';
 import { Content, ContentDocument } from './schemas/content.schema';
-import { FindContentsQueryDto } from '../dto/find-contents.query.dto';
+import {
+  ContentsOrder,
+  FindContentsQueryDto,
+} from '../dto/find-contents.query.dto';
+import { buildMixedSourcesPipeline } from './mixed-sources.pipeline';
 
 export class ContentsMongooseRepository implements ContentsRepository {
   constructor(
@@ -28,6 +32,12 @@ export class ContentsMongooseRepository implements ContentsRepository {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
     const page = Math.max(query.page ?? 1, 1);
     const skip = (page - 1) * limit;
+
+    if (query.order !== ContentsOrder.RECENT) {
+      return this.contentModel
+        .aggregate<Content>(buildMixedSourcesPipeline(filter, skip, limit))
+        .exec();
+    }
 
     return this.contentModel
       .find(filter)
