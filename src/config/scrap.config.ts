@@ -24,6 +24,22 @@ export const scrapConfig = registerAs('scrap', () => ({
       type: 'rss',
     },
     { name: 'techcrunch', url: 'https://techcrunch.com/feed/', type: 'rss' },
+    // Mesmo nome nos dois feeds: é uma fonte só na listagem que intercala fontes
+    {
+      name: 'comicbook',
+      url: 'https://comicbook.com/category/marvel/feed/',
+      type: 'rss',
+    },
+    {
+      name: 'comicbook',
+      url: 'https://comicbook.com/category/dc/feed/',
+      type: 'rss',
+    },
+    {
+      name: 'superherohype',
+      url: 'https://www.superherohype.com/feed',
+      type: 'rss',
+    },
   ] as ScrapPortal[],
   tagTopics: [
     'Games',

@@ -127,6 +127,29 @@ describe('ScrapService', () => {
     expect(scrapedRepo.markError).not.toHaveBeenCalled();
   });
 
+  it('salva o corpo até o limite do prompt, terminando em frase completa', async () => {
+    const fits = `${'a'.repeat(1099)}.`;
+    scrapedRepo.findPending.mockResolvedValue([pendingDoc(1), pendingDoc(2)]);
+    llm.translateAndSummarize
+      .mockResolvedValueOnce({ ...llmResult(1), translatedText: fits })
+      .mockResolvedValueOnce({
+        ...llmResult(2),
+        translatedText: `${fits} ${'b'.repeat(200)}.`,
+      });
+
+    await service.run();
+
+    expect(contentsRepo.create).toHaveBeenCalledTimes(2);
+    expect(contentsRepo.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ body: fits }),
+    );
+    expect(contentsRepo.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ body: fits }),
+    );
+  });
+
   it('para a rodada no limite de requisições sem marcar erro', async () => {
     scrapedRepo.findPending.mockResolvedValue([
       pendingDoc(1),
