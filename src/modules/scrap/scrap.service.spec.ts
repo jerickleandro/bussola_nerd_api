@@ -164,4 +164,19 @@ describe('ScrapService', () => {
       'content-titulo-2',
     );
   });
+
+  it('processPending aceita outro limite e pausa (script manual)', async () => {
+    scrapedRepo.findPending.mockResolvedValue([pendingDoc(1), pendingDoc(2)]);
+    llm.translateAndSummarize
+      .mockResolvedValueOnce(llmResult(1))
+      .mockResolvedValueOnce(llmResult(2));
+
+    const results = await service.processPending({ limit: 20, delayMs: 0 });
+
+    expect(results).toHaveLength(2);
+    expect(scrapedRepo.findPending).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 20, maxAttempts: 3 }),
+    );
+    expect(wait).not.toHaveBeenCalled();
+  });
 });

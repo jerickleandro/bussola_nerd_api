@@ -21,6 +21,7 @@ npx jest src/modules/contents/contents.integration.spec.ts   # one file
 npx tsc --noEmit -p tsconfig.json                            # type-check only
 npm run llm:test     # one real LLM call with a sample article (uses .env; no DB, publishes nothing)
 npm run seed         # idempotent: default categories + first ADMIN (asks name/email/password in the terminal)
+npm run news:claude -- --dry-run   # manual: process pending scraped news with the local Claude Code CLI (see below)
 ```
 
 ## Before you finish a change
@@ -100,6 +101,8 @@ Two global `APP_GUARD`s in `app.module.ts`, in this order:
 5. **LLM**: translates title and text to pt-BR (text ≤ 1200 chars), summary ≤ 600 chars, picks one category slug from the active categories and 3–5 tags from `tagTopics` in `scrap.config.ts`. A 429 makes the provider throw `LlmRateLimitError`: the run stops and the remaining articles stay pending (no `attempts` increment).
 6. **Save**: creates a `Content` with `type: NEWS`, `status: PUBLISHED`, `isCurated: false` (published with no human review), then marks the `ScrapedArticle` as `processed`. Other failures store `error` and increment `attempts`; the article is retried on later runs until the limit.
 
+**Manual run with Claude Code** (`src/scripts/claude-news/`): `npm run news:claude -- [--dry-run] [--limit 5] [--model sonnet] [--yes]` processes the same pending articles with `claude -p` (the CLI logged in on the machine, no API key, no tools, run from the OS temp dir so the repo's CLAUDE.md is not loaded) instead of the configured LLM. It reuses `ScrapService.processPending()` with `ClaudeCliProvider` as `LLM_PROVIDER`, so the prompt (`translation-prompt.ts`, shared with `OpenRouterProvider`) and the saved `Content` are identical to the cron's. It writes to the database in `MONGODB_URI`/`MONGODB_DB` (shell vars override `.env`), prints that target and asks for confirmation unless `--yes`. Claude Code failures (not logged in, plan usage limit) stop the run without spending `attempts`. Check which database `.env` points to before running it: it publishes for real.
+
 To add a portal, append to `portals` in `scrap.config.ts`. To add a new source type, implement `ContentParser` and add a case to `ParserFactory`.
 
 ## Environments & deploy
@@ -128,7 +131,7 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
 - Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
 - E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
-- Coverage is low: only `contents`, `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the Swagger basic-auth middleware, the env `validationSchema`, the seed categories and `AppController` have specs.
+- Coverage is low: only `contents`, `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the Swagger basic-auth middleware, the `claude-news` script (CLI provider and args), the env `validationSchema`, the seed categories and `AppController` have specs.
 
 ## Gotchas
 
