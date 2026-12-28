@@ -2,6 +2,8 @@
 
 # ---- build: compila o TypeScript na arquitetura de quem builda (rápido no CI) ----
 FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+# desliga a telemetria do @scarf/scarf (dependência do @nestjs/swagger)
+ENV SCARF_ANALYTICS=false
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -11,6 +13,7 @@ RUN npm run build
 
 # ---- deps: só dependências de produção, na arquitetura de destino (arm64/amd64) ----
 FROM node:24-alpine AS deps
+ENV SCARF_ANALYTICS=false
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts=false && npm cache clean --force

@@ -41,6 +41,12 @@ export const validationSchema = Joi.object({
   LLM_API_BASE_URL: Joi.string().uri().default('https://openrouter.ai/api/v1'),
   LLM_MODEL: Joi.string().default('openai/gpt-4o-mini'),
   LLM_MAX_TOKENS: Joi.number().default(1024),
+
+  // Swagger (em produção só é montado com usuário e senha)
+  SWAGGER_ENABLED: Joi.boolean().default(true),
+  SWAGGER_PATH: Joi.string().default('api/docs'),
+  SWAGGER_USER: Joi.string().optional(),
+  SWAGGER_PASSWORD: Joi.string().min(12).optional(),
   // Repassado como reasoning_effort (ex.: none, low, medium, high) quando definido
   LLM_REASONING_EFFORT: Joi.string().optional(),
 });

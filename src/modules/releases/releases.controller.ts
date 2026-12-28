@@ -1,8 +1,10 @@
 import { Controller, Get, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ReleasesService } from './releases.service';
 import { Public } from '../../common/decorators/public.decorator';
+import { ApiTags } from '@nestjs/swagger';
 
 @Public()
+@ApiTags('releases')
 @Controller('releases')
 export class ReleasesController {
   constructor(private readonly releasesService: ReleasesService) {}

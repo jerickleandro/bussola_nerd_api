@@ -15,7 +15,9 @@ import { Role } from '../../common/enums/role.enum';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { FindContentsQueryDto } from './dto/find-contents.query.dto';
+import { ApiTags } from '@nestjs/swagger';
 
+@ApiTags('contents')
 @Controller('contents')
 export class ContentsController {
   constructor(private readonly contentsService: ContentsService) {}

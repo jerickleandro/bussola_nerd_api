@@ -8,6 +8,7 @@ import { spotifyConfig } from './config/spotify.config';
 import { releasesConfig } from './config/releases.config';
 import { scrapConfig } from './config/scrap.config';
 import { llmConfig } from './config/llm.config';
+import { swaggerConfig } from './config/swagger.config';
 import { APP_GUARD } from '@nestjs/core';
 
 import { DatabaseModule } from './database/database.module';
@@ -41,6 +42,7 @@ import { RolesGuard } from './common/guards/roles.guard';
         releasesConfig,
         scrapConfig,
         llmConfig,
+        swaggerConfig,
       ],
       validationSchema,
       validationOptions: {

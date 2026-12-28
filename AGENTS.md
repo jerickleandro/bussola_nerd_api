@@ -34,8 +34,9 @@ npm run seed         # idempotent: default categories + first ADMIN (asks name/e
 ## Architecture
 
 - **Entrypoint** `src/main.ts`: global prefix `api/v1` (`API_PREFIX`), CORS open (`origin: true`, credentials), global `ValidationPipe` with `whitelist`, `transform` and **`forbidNonWhitelisted`**. Unknown body/query fields return 400, so every accepted field needs a decorator in its DTO.
-- **Config**: `@nestjs/config` with `registerAs` namespaces `app`, `database`, `jwt`, `spotify`, `releasesApi`, `scrap`, `llm`. Read values with `configService.get('namespace.key')`; never read `process.env` outside `src/config/`.
+- **Config**: `@nestjs/config` with `registerAs` namespaces `app`, `database`, `jwt`, `spotify`, `releasesApi`, `scrap`, `llm`, `swagger`. Read values with `configService.get('namespace.key')`; never read `process.env` outside `src/config/`.
 - **Env validation**: Joi schema in `src/config/validation.schema.ts`. Required: `MONGODB_URI`, `MONGODB_DB`, `JWT_SECRET` (min 32 chars), `RELEASES_API_BASE_URL`, `RELEASES_API_KEY`, `SCRAP_API_KEY`, `LLM_API_KEY`. Everything else has a default. The app does not boot if any required one is missing.
+- **Swagger**: `setupSwagger()` in `src/common/swagger/` mounts the UI at `/api/docs` (JSON at `/api/docs-json`, outside the `api/v1` prefix). The `@nestjs/swagger` CLI plugin in `nest-cli.json` (`classValidatorShim`, `introspectComments`) builds DTO schemas from class-validator decorators and TS types, so DTOs need no `@ApiProperty`. Each controller has `@ApiTags`; bearer auth is the global security requirement, and the integration controller adds `@ApiSecurity('x-api-key')`. In production it is mounted only when `SWAGGER_USER` and `SWAGGER_PASSWORD` are set, behind HTTP Basic (`basic-auth.middleware.ts`). Add `@ApiTags('<module>')` to new controllers. `@nestjs/swagger` stays on 11.x while the project is on Nest 11; `SCARF_ANALYTICS=false` disables its telemetry dependency in Docker and CI.
 - **TypeScript**: `module: "nodenext"`. `nest build` and `ts-jest` handle it; raw `tsc`/`ts-node` invocations may hit ESM interop issues. Use `import type` for interfaces injected via tokens (required by `isolatedModules` + decorators).
 
 ### Modules (`src/modules/`)
@@ -127,7 +128,7 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
 - Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
 - E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
-- Coverage is low: only `contents`, `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the env `validationSchema` and `AppController` have specs.
+- Coverage is low: only `contents`, `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the Swagger basic-auth middleware, the env `validationSchema`, the seed categories and `AppController` have specs.
 
 ## Gotchas
 

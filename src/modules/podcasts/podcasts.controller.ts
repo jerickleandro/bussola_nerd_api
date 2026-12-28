@@ -14,7 +14,9 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import { FindPodcastDto } from './domain/dto/find-podcast.dto';
+import { ApiTags } from '@nestjs/swagger';
 
+@ApiTags('podcasts')
 @Controller('podcasts')
 export class PodcastsController {
   constructor(private readonly podcastsService: PodcastsService) {}
