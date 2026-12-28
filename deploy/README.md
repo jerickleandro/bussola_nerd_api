@@ -67,6 +67,9 @@ workflow os copia para a VM (`chmod 600`). A VM é descartável: recriada, basta
    | `SCRAP_CRON_ENABLED` | não (default `false`) | `true` |
    | `LLM_API_BASE_URL` | não | `https://generativelanguage.googleapis.com/v1beta/openai` |
    | `LLM_MODEL` | não | modelo Flash do Gemini |
+   | `LLM_REASONING_EFFORT` | não | `none`, se o `npm run llm:test` acusar JSON cortado |
+   | `SCRAP_MAX_ARTICLES_PER_RUN` | não (default `9`) | artigos por rodada; 2 rodadas/dia |
+   | `SCRAP_LLM_DELAY_MS` | não (default `13000`) | pausa entre chamadas ao LLM |
    | `LLM_PROVIDER`, `LLM_MAX_TOKENS`, `API_PREFIX`, `JWT_EXPIRES_IN`, `PODCAST_FEED_URL`, `SCRAP_CRON` | não | vazias usam o default do `validation.schema.ts` |
 
    `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` e `SPOTIFY_SHOW_ID` são opcionais (secrets) e

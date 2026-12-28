@@ -99,10 +99,13 @@ jobs:
           RELEASES_API_BASE_URL: ${{ vars.RELEASES_API_BASE_URL }}
           SCRAP_CRON: ${{ vars.SCRAP_CRON }}
           SCRAP_CRON_ENABLED: ${{ vars.SCRAP_CRON_ENABLED }}
+          SCRAP_MAX_ARTICLES_PER_RUN: ${{ vars.SCRAP_MAX_ARTICLES_PER_RUN }}
+          SCRAP_LLM_DELAY_MS: ${{ vars.SCRAP_LLM_DELAY_MS }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           LLM_API_BASE_URL: ${{ vars.LLM_API_BASE_URL }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_MAX_TOKENS: ${{ vars.LLM_MAX_TOKENS }}
+          LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
         run: bash deploy/render-env.sh "$RUNNER_TEMP/env"
       - name: Copiar arquivos de deploy
         run: |

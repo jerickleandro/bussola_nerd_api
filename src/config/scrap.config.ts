@@ -10,6 +10,11 @@ export const scrapConfig = registerAs('scrap', () => ({
   apiKey: process.env.SCRAP_API_KEY,
   cronExpression: process.env.SCRAP_CRON ?? '0 */12 * * *',
   cronEnabled: process.env.SCRAP_CRON_ENABLED?.toLowerCase() === 'true',
+  maxArticlesPerRun: parseInt(
+    process.env.SCRAP_MAX_ARTICLES_PER_RUN ?? '9',
+    10,
+  ),
+  llmDelayMs: parseInt(process.env.SCRAP_LLM_DELAY_MS ?? '13000', 10),
   portals: [
     { name: 'denofgeek', url: 'https://www.denofgeek.com/feed/', type: 'rss' },
     { name: 'ign', url: 'https://br.ign.com/feed.xml', type: 'rss' },

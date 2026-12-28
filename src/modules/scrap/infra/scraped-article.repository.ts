@@ -3,6 +3,8 @@ import { Model } from 'mongoose';
 import {
   ScrapedArticleRepository,
   CreateScrapedArticleInput,
+  FindPendingOptions,
+  PendingScrapedArticle,
 } from '../domain/interfaces/scraped-article.repository.interface';
 import {
   ScrapedArticle,
@@ -34,6 +36,27 @@ export class ScrapedArticleMongooseRepository implements ScrapedArticleRepositor
       .exec();
   }
 
+  // Não processados, recentes e abaixo do limite de tentativas; mais novos primeiro
+  async findPending({
+    createdAfter,
+    maxAttempts,
+    limit,
+  }: FindPendingOptions): Promise<PendingScrapedArticle[]> {
+    return this.model
+      .find({
+        processed: false,
+        createdAt: { $gte: createdAfter },
+        $or: [
+          { attempts: { $lt: maxAttempts } },
+          { attempts: { $exists: false } },
+        ],
+      })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean()
+      .exec();
+  }
+
   async create(data: CreateScrapedArticleInput): Promise<ScrapedArticle> {
     const created = new this.model(data);
     return created.save();
@@ -47,7 +70,7 @@ export class ScrapedArticleMongooseRepository implements ScrapedArticleRepositor
     return this.model
       .findByIdAndUpdate(
         id,
-        { processed: true, summary, contentId },
+        { processed: true, summary, contentId, $unset: { error: 1 } },
         { new: true },
       )
       .lean()
@@ -56,7 +79,7 @@ export class ScrapedArticleMongooseRepository implements ScrapedArticleRepositor
 
   async markError(id: string, error: string): Promise<ScrapedArticle | null> {
     return this.model
-      .findByIdAndUpdate(id, { error }, { new: true })
+      .findByIdAndUpdate(id, { error, $inc: { attempts: 1 } }, { new: true })
       .lean()
       .exec();
   }

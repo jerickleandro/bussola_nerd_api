@@ -1,7 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SCRAPED_ARTICLE_REPOSITORY } from './domain/interfaces/scraped-article.repository.interface';
-import type { ScrapedArticleRepository } from './domain/interfaces/scraped-article.repository.interface';
+import type {
+  PendingScrapedArticle,
+  ScrapedArticleRepository,
+} from './domain/interfaces/scraped-article.repository.interface';
 import { CONTENTS_REPOSITORY } from '../contents/domain/interfaces/contents.repository.interface';
 import type { ContentsRepository } from '../contents/domain/interfaces/contents.repository.interface';
 import { LLM_PROVIDER } from '../../shared/providers/llm/llm.provider.interface';
@@ -13,17 +16,25 @@ import type {
 } from './domain/parsers/parser.interface';
 import { ScrapPortal } from '../../config/scrap.config';
 import { CategoriesService } from '../categories/domain/categories.service';
+import { LlmRateLimitError } from '../../shared/providers/llm/llm-rate-limit.error';
 
-interface FetchedArticle {
+interface PendingArticle {
   article: ParsedArticle;
   scrapedArticleId: string;
 }
+
+// Artigos que falharam são tentados de novo até este limite
+const MAX_ATTEMPTS = 3;
+// Pendentes mais antigos que isso não são publicados (notícia velha)
+const PENDING_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 @Injectable()
 export class ScrapService {
   private readonly logger = new Logger(ScrapService.name);
   private readonly portals: ScrapPortal[];
   private readonly tagTopics: string[];
+  private readonly maxArticlesPerRun: number;
+  private readonly llmDelayMs: number;
 
   constructor(
     @Inject(SCRAPED_ARTICLE_REPOSITORY)
@@ -35,26 +46,26 @@ export class ScrapService {
     private readonly configService: ConfigService,
     private readonly categoriesService: CategoriesService,
   ) {
-    const scrapConfig = this.configService.get('scrap');
+    const scrapConfig = this.configService.get<{
+      portals?: ScrapPortal[];
+      tagTopics?: string[];
+      maxArticlesPerRun?: number;
+      llmDelayMs?: number;
+    }>('scrap', {});
     this.portals = scrapConfig.portals ?? [];
     this.tagTopics = scrapConfig.tagTopics ?? [];
+    this.maxArticlesPerRun = scrapConfig.maxArticlesPerRun ?? 9;
+    this.llmDelayMs = scrapConfig.llmDelayMs ?? 13000;
   }
 
   async run(): Promise<ParsedArticleWithSummary[]> {
     this.logger.log('Starting scrap pipeline...');
 
-    const categories = await this.getArticleCategories();
-    const results: ParsedArticleWithSummary[] = [];
-
+    // 1. Coleta: salva os itens novos de cada portal como pendentes
     for (const portal of this.portals) {
       try {
-        const articles = await this.fetchPortal(portal);
-        for (const item of articles) {
-          const processed = await this.processArticle(item, categories);
-          if (processed) {
-            results.push(processed);
-          }
-        }
+        const saved = await this.fetchPortal(portal);
+        this.logger.log(`${saved} new articles queued from ${portal.name}`);
       } catch (error) {
         this.logger.error(
           `Error fetching portal ${portal.name}: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -62,10 +73,61 @@ export class ScrapService {
       }
     }
 
+    // 2. Processamento: até maxArticlesPerRun pendentes, mais novos primeiro,
+    //    com pausa entre chamadas para respeitar o limite por minuto do LLM
+    const pending = await this.scrapedArticleRepository.findPending({
+      createdAfter: new Date(Date.now() - PENDING_MAX_AGE_MS),
+      maxAttempts: MAX_ATTEMPTS,
+      limit: this.maxArticlesPerRun,
+    });
+    const categories = await this.getArticleCategories();
+    const results: ParsedArticleWithSummary[] = [];
+
+    for (const [index, doc] of pending.entries()) {
+      if (index > 0) {
+        await this.wait(this.llmDelayMs);
+      }
+      try {
+        const processed = await this.processArticle(
+          this.toPendingArticle(doc),
+          categories,
+        );
+        if (processed) {
+          results.push(processed);
+        }
+      } catch (error) {
+        if (error instanceof LlmRateLimitError) {
+          this.logger.warn(
+            `LLM rate limit reached; ${pending.length - index} articles stay pending for the next run`,
+          );
+          break;
+        }
+        throw error;
+      }
+    }
+
     this.logger.log(
-      `Scrap pipeline completed: ${results.length} articles saved`,
+      `Scrap pipeline completed: ${results.length} articles saved (${pending.length} pending were selected)`,
     );
     return results;
+  }
+
+  protected wait(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private toPendingArticle(doc: PendingScrapedArticle): PendingArticle {
+    return {
+      scrapedArticleId: doc._id.toString(),
+      article: {
+        title: doc.title,
+        url: doc.url,
+        body: doc.body,
+        sourceName: doc.portal,
+        guid: doc.guid,
+        imageUrl: doc.imageUrl,
+      },
+    };
   }
 
   private async getArticleCategories(): Promise<
@@ -84,7 +146,7 @@ export class ScrapService {
       }));
   }
 
-  private async fetchPortal(portal: ScrapPortal): Promise<FetchedArticle[]> {
+  private async fetchPortal(portal: ScrapPortal): Promise<number> {
     this.logger.log(`Fetching portal: ${portal.name}`);
 
     const response = await fetch(portal.url, {
@@ -103,7 +165,7 @@ export class ScrapService {
 
     this.logger.log(`Fetched ${articles.length} articles from ${portal.name}`);
 
-    const newArticles: FetchedArticle[] = [];
+    let saved = 0;
 
     for (const article of articles) {
       if (!article.body?.trim()) {
@@ -119,7 +181,7 @@ export class ScrapService {
         continue;
       }
 
-      const saved = await this.scrapedArticleRepository.create({
+      await this.scrapedArticleRepository.create({
         portal: portal.name,
         url: article.url,
         title: article.title,
@@ -128,17 +190,14 @@ export class ScrapService {
         imageUrl: article.imageUrl,
       });
 
-      newArticles.push({
-        article,
-        scrapedArticleId: saved._id.toString(),
-      });
+      saved++;
     }
 
-    return newArticles;
+    return saved;
   }
 
   private async processArticle(
-    item: FetchedArticle,
+    item: PendingArticle,
     categories: { id: string; name: string; slug: string }[],
   ): Promise<ParsedArticleWithSummary | null> {
     const { article, scrapedArticleId } = item;
@@ -195,6 +254,9 @@ export class ScrapService {
         contentId: content._id?.toString() ?? null,
       };
     } catch (error) {
+      if (error instanceof LlmRateLimitError) {
+        throw error;
+      }
       this.logger.error(
         `Error processing article ${article.title}: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );

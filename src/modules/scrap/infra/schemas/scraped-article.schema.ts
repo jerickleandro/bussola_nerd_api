@@ -32,6 +32,10 @@ export class ScrapedArticle {
 
   @Prop()
   error?: string;
+
+  // Tentativas de processamento que falharam (o limite de requisições do LLM não conta)
+  @Prop({ default: 0 })
+  attempts: number;
 }
 
 export type ScrapedArticleDocument = ScrapedArticle & Document;

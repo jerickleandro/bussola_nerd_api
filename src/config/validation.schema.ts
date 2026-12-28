@@ -31,6 +31,9 @@ export const validationSchema = Joi.object({
   SCRAP_API_KEY: Joi.string().required(),
   SCRAP_CRON: Joi.string().default('0 */12 * * *'),
   SCRAP_CRON_ENABLED: Joi.boolean().default(false),
+  // Proteções para cotas de LLM (padrões pensados para o Gemini gratuito: 5 RPM, 20 RPD)
+  SCRAP_MAX_ARTICLES_PER_RUN: Joi.number().integer().min(1).default(9),
+  SCRAP_LLM_DELAY_MS: Joi.number().integer().min(0).default(13000),
 
   // LLM (AI Gateway -> OpenRouter por padrão)
   LLM_PROVIDER: Joi.string().default('openrouter'),
@@ -38,4 +41,6 @@ export const validationSchema = Joi.object({
   LLM_API_BASE_URL: Joi.string().uri().default('https://openrouter.ai/api/v1'),
   LLM_MODEL: Joi.string().default('openai/gpt-4o-mini'),
   LLM_MAX_TOKENS: Joi.number().default(1024),
+  // Repassado como reasoning_effort (ex.: none, low, medium, high) quando definido
+  LLM_REASONING_EFFORT: Joi.string().optional(),
 });

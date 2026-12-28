@@ -19,6 +19,7 @@ npm run format       # Prettier (singleQuote, trailingComma: all)
 npm run test         # unit + integration specs (jest rootDir: src)
 npx jest src/modules/contents/contents.integration.spec.ts   # one file
 npx tsc --noEmit -p tsconfig.json                            # type-check only
+npm run llm:test     # one real LLM call with a sample article (uses .env; no DB, publishes nothing)
 ```
 
 ## Before you finish a change
@@ -71,7 +72,7 @@ Deviations that already exist (don't copy them into new code): `podcasts` keeps 
 
 ### Shared providers (`src/shared/providers/`)
 
-- **LLM** (`llm/`): token `LLM_PROVIDER` resolves to `AiGateway`, which routes to the provider named by `LLM_PROVIDER` env (default `openrouter`). `OpenRouterProvider` calls `/chat/completions` with plain `fetch` (no SDK, no LangChain) and expects a JSON reply with `translatedTitle`, `translatedText`, `summary`, `categorySlug`, `tags`. To add a provider: implement `LlmProvider` and register it in the `AiGateway` list inside `llm.module.ts`.
+- **LLM** (`llm/`): token `LLM_PROVIDER` resolves to `AiGateway`, which routes to the provider named by `LLM_PROVIDER` env (default `openrouter`). `OpenRouterProvider` calls `/chat/completions` with plain `fetch` (no SDK, no LangChain), works with any OpenAI-compatible endpoint (production uses Gemini via `LLM_API_BASE_URL`), sends `reasoning_effort` when `LLM_REASONING_EFFORT` is set, throws `LlmRateLimitError` on 429, and expects a JSON reply with `translatedTitle`, `translatedText`, `summary`, `categorySlug`, `tags`. To add a provider: implement `LlmProvider` and register it in the `AiGateway` list inside `llm.module.ts`.
 - **Releases API** (`releases-api/`): token `RELEASES_API_PROVIDER`, `HttpReleasesApiProvider` (TheMovieDB, bearer token in `RELEASES_API_KEY`).
 - **Spotify** (`spotify/`): stub, `fetchEpisodes()` returns `[]` and is not wired into any module. Podcasts come from the RSS feed instead (`PODCAST_FEED_URL`), so `SPOTIFY_*` env vars are optional.
 
@@ -92,9 +93,10 @@ Two global `APP_GUARD`s in `app.module.ts`, in this order:
 
 1. **Trigger**: `ScrapScheduler` with `@Cron('0 */12 * * *')` (hardcoded; `SCRAP_CRON` is validated but not used yet), or `POST /scrap/trigger`. The cron only runs when `SCRAP_CRON_ENABLED=true` (default `false`; keep it off locally, on in production).
 2. **Portals**: the `portals` list in `src/config/scrap.config.ts` (Den of Geek, IGN Brasil, Slashdot, TechCrunch). Only `type: 'rss'` exists (`ParserFactory` → `RssParser`, Cheerio in XML mode, RSS and Atom).
-3. **Dedup**: a `ScrapedArticle` is saved per item; items whose `guid` or `url` already exist are skipped.
-4. **LLM**: translates title and text to pt-BR (text ≤ 1200 chars), summary ≤ 600 chars, picks one category slug from the active categories and 3–5 tags from `tagTopics` in `scrap.config.ts`.
-5. **Save**: creates a `Content` with `type: NEWS`, `status: PUBLISHED`, `isCurated: false` (published with no human review), then marks the `ScrapedArticle` as `processed` or stores `error`. Articles that failed are not retried on later runs.
+3. **Collect**: every new feed item is saved as a pending `ScrapedArticle`; items whose `guid` or `url` already exist are skipped.
+4. **Select**: each run takes up to `SCRAP_MAX_ARTICLES_PER_RUN` (default 9) pending articles, newest first, created in the last 48 h and with fewer than 3 failed `attempts` (constants in `scrap.service.ts`). Calls are spaced by `SCRAP_LLM_DELAY_MS` (default 13000). Defaults fit the Gemini free tier (5 RPM, 20 RPD).
+5. **LLM**: translates title and text to pt-BR (text ≤ 1200 chars), summary ≤ 600 chars, picks one category slug from the active categories and 3–5 tags from `tagTopics` in `scrap.config.ts`. A 429 makes the provider throw `LlmRateLimitError`: the run stops and the remaining articles stay pending (no `attempts` increment).
+6. **Save**: creates a `Content` with `type: NEWS`, `status: PUBLISHED`, `isCurated: false` (published with no human review), then marks the `ScrapedArticle` as `processed`. Other failures store `error` and increment `attempts`; the article is retried on later runs until the limit.
 
 To add a portal, append to `portals` in `scrap.config.ts`. To add a new source type, implement `ContentParser` and add a case to `ParserFactory`.
 
@@ -123,7 +125,7 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
 - Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
 - E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
-- Coverage is low: only `contents`, `ScrapScheduler`, the env `validationSchema` and `AppController` have specs.
+- Coverage is low: only `contents`, `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the env `validationSchema` and `AppController` have specs.
 
 ## Gotchas
 

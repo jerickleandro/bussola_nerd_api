@@ -27,9 +27,15 @@ describe('validationSchema', () => {
     ]);
   });
 
-  it('usa SCRAP_CRON_ENABLED=false por padrão', () => {
+  it('aplica os padrões do scrap pensados para o Gemini gratuito', () => {
     const result = validationSchema.validate(required);
-    const value = result.value as { SCRAP_CRON_ENABLED: boolean };
+    const value = result.value as {
+      SCRAP_CRON_ENABLED: boolean;
+      SCRAP_MAX_ARTICLES_PER_RUN: number;
+      SCRAP_LLM_DELAY_MS: number;
+    };
     expect(value.SCRAP_CRON_ENABLED).toBe(false);
+    expect(value.SCRAP_MAX_ARTICLES_PER_RUN).toBe(9);
+    expect(value.SCRAP_LLM_DELAY_MS).toBe(13000);
   });
 });
