@@ -9,7 +9,9 @@ import { CONTENTS_REPOSITORY } from '../contents/domain/interfaces/contents.repo
 import type { ContentsRepository } from '../contents/domain/interfaces/contents.repository.interface';
 import { LLM_PROVIDER } from '../../shared/providers/llm/llm.provider.interface';
 import type { LlmProvider } from '../../shared/providers/llm/llm.provider.interface';
+import { MAX_TEXT_CHARS } from '../../shared/providers/llm/translation-prompt';
 import { ParserFactory } from './domain/parsers/parser.factory';
+import { truncateAtSentence } from './domain/truncate-at-sentence';
 import type {
   ParsedArticle,
   ParsedArticleWithSummary,
@@ -240,7 +242,7 @@ export class ScrapService {
         title: result.translatedTitle,
         slug,
         summary: result.summary,
-        body: result.translatedText.slice(0, 1000),
+        body: truncateAtSentence(result.translatedText, MAX_TEXT_CHARS),
         coverImageUrl: article.imageUrl,
         categoryId,
         tags,
