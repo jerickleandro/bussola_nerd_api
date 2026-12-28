@@ -86,6 +86,19 @@ workflow os copia para a VM (`chmod 600`). A VM é descartável: recriada, basta
 **Mudou um secret ou variable?** Rode o workflow de novo (**Actions > CI/CD > Run workflow**).
 A configuração só chega à VM no deploy.
 
+## Dados iniciais (uma vez, após o primeiro deploy)
+
+O banco de produção começa vazio: sem categorias o scrap publica notícias sem
+categoria, e sem um ADMIN ninguém consegue logar. Na VM:
+
+```bash
+docker exec -it bussola_api node dist/scripts/seed
+```
+
+Cria as categorias padrão do portal e pergunta nome, e-mail e senha do primeiro
+ADMIN (a senha não aparece na tela). Pode rodar de novo: não altera o que já existe.
+Depois disso, mude a variable `SCRAP_CRON_ENABLED` para `true` e rode o workflow.
+
 ## Operação
 
 ```bash
