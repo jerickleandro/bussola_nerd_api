@@ -56,6 +56,7 @@ workflow os copia para a VM (`chmod 600`). A VM é descartável: recriada, basta
    | `RELEASES_API_KEY` | bearer token do TheMovieDB |
    | `SCRAP_API_KEY` | `openssl rand -hex 32` |
    | `LLM_API_KEY` | chave do Google AI Studio |
+   | `SWAGGER_PASSWORD` | senha da página do Swagger: `openssl rand -base64 24` |
 
    **Variables**
 
@@ -70,6 +71,8 @@ workflow os copia para a VM (`chmod 600`). A VM é descartável: recriada, basta
    | `LLM_REASONING_EFFORT` | não | `none`, se o `npm run llm:test` acusar JSON cortado |
    | `SCRAP_MAX_ARTICLES_PER_RUN` | não (default `9`) | artigos por rodada; 2 rodadas/dia |
    | `SCRAP_LLM_DELAY_MS` | não (default `13000`) | pausa entre chamadas ao LLM |
+   | `SWAGGER_USER` | para ter Swagger | usuário da página do Swagger, ex.: `docs` |
+   | `SWAGGER_ENABLED` | não (default `true`) | `false` desliga o Swagger |
    | `LLM_PROVIDER`, `LLM_MAX_TOKENS`, `API_PREFIX`, `JWT_EXPIRES_IN`, `PODCAST_FEED_URL`, `SCRAP_CRON` | não | vazias usam o default do `validation.schema.ts` |
 
    `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` e `SPOTIFY_SHOW_ID` são opcionais (secrets) e
@@ -98,6 +101,14 @@ docker exec -it bussola_api node dist/scripts/seed
 Cria as categorias padrão do portal e pergunta nome, e-mail e senha do primeiro
 ADMIN (a senha não aparece na tela). Pode rodar de novo: não altera o que já existe.
 Depois disso, mude a variable `SCRAP_CRON_ENABLED` para `true` e rode o workflow.
+
+## Swagger
+
+`https://<DOMAIN>/api/docs` (JSON em `/api/docs-json`). A página pede o usuário e a senha
+de `SWAGGER_USER` / `SWAGGER_PASSWORD`; sem os dois, o Swagger não é montado em produção.
+Para executar rotas protegidas: rode `POST /api/v1/auth/login` em **auth**, copie o
+`accessToken`, clique em **Authorize** e cole em **bearer**. A rota de integração usa
+**x-api-key** (`SCRAP_API_KEY`). Cuidado: as chamadas agem direto no banco de produção.
 
 ## Operação
 

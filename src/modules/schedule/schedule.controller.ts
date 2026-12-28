@@ -15,7 +15,9 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import type { FindScheduleEventsQuery } from './domain/interfaces/schedule.repository.interface';
+import { ApiTags } from '@nestjs/swagger';
 
+@ApiTags('schedule')
 @Controller('schedule')
 export class ScheduleController {
   constructor(private readonly scheduleService: ScheduleService) {}

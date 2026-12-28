@@ -12,6 +12,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  SCARF_ANALYTICS: 'false'
 
 jobs:
   test:
@@ -90,6 +91,7 @@ jobs:
           RELEASES_API_KEY: ${{ secrets.RELEASES_API_KEY }}
           SCRAP_API_KEY: ${{ secrets.SCRAP_API_KEY }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          SWAGGER_PASSWORD: ${{ secrets.SWAGGER_PASSWORD }}
           # variables (não sensíveis)
           DOMAIN: ${{ vars.DOMAIN }}
           MONGODB_DB: ${{ vars.MONGODB_DB }}
@@ -106,6 +108,8 @@ jobs:
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_MAX_TOKENS: ${{ vars.LLM_MAX_TOKENS }}
           LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT }}
+          SWAGGER_ENABLED: ${{ vars.SWAGGER_ENABLED }}
+          SWAGGER_USER: ${{ vars.SWAGGER_USER }}
         run: bash deploy/render-env.sh "$RUNNER_TEMP/env"
       - name: Copiar arquivos de deploy
         run: |
