@@ -1,0 +1,6 @@
+# HTTPS automático (Let's Encrypt) para o domínio em DOMAIN.
+# Sem domínio próprio, use <IP-da-VM>.sslip.io (ex.: 129-146-10-20.sslip.io).
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy api:3000
+}

@@ -1,0 +1,44 @@
+# Produção (VM Oracle Cloud). Fica em ~/bussola-nerd/ no servidor, junto com
+# Caddyfile, deploy.sh, .env (DOMAIN) e .env.production. O GitHub Actions copia todos
+# a cada deploy; os dois .env são gerados dos secrets/variables (deploy/render-env.sh).
+# O deploy.sh define IMAGE_TAG.
+services:
+  api:
+    image: ghcr.io/jerickleandro/bussola_nerd_api:${IMAGE_TAG:-latest}
+    container_name: bussola_api
+    restart: unless-stopped
+    init: true
+    env_file: .env.production
+    expose:
+      - '3000'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: bussola_caddy
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      DOMAIN: ${DOMAIN:?defina a variable DOMAIN no environment production do GitHub}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -8,4 +8,5 @@ export const llmConfig = registerAs('llm', () => ({
   maxTokens: process.env.LLM_MAX_TOKENS
     ? Number(process.env.LLM_MAX_TOKENS)
     : 1024,
+  reasoningEffort: process.env.LLM_REASONING_EFFORT || undefined,
 }));

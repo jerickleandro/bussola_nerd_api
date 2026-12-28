@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { ScrapService } from './scrap.service';
 
@@ -12,8 +12,14 @@ export class ScrapScheduler {
     private readonly configService: ConfigService,
   ) {}
 
-  @Cron('0 */12 * * *')
+  // Só roda com SCRAP_CRON_ENABLED=true, para que o ambiente local não
+  // gaste créditos de LLM nem publique conteúdo sem querer.
+  @Cron('0 */12 * * *', { waitForCompletion: true })
   async handleCron(): Promise<void> {
+    if (!this.configService.get<boolean>('scrap.cronEnabled', false)) {
+      this.logger.debug('Cron skipped: SCRAP_CRON_ENABLED=false');
+      return;
+    }
     this.logger.log('Cron triggered: starting scrap pipeline...');
     const articles = await this.scrapService.run();
     this.logger.log(`Cron completed: ${articles.length} articles fetched`);

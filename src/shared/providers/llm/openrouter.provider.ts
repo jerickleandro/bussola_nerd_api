@@ -1,6 +1,7 @@
 import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LlmProvider } from './llm.provider.interface';
+import { LlmRateLimitError } from './llm-rate-limit.error';
 
 interface OpenRouterResponse {
   choices?: Array<{ message?: { content?: string } }>;
@@ -12,15 +13,23 @@ export class OpenRouterProvider implements LlmProvider {
   private readonly baseUrl: string;
   private readonly model: string;
   private readonly maxTokens: number;
+  private readonly reasoningEffort?: string;
   private readonly maxInputChars = 2000;
   private readonly maxTextChars = 1200;
 
   constructor(private readonly configService: ConfigService) {
-    const llmConfig = this.configService.get('llm');
+    const llmConfig = this.configService.get<{
+      apiKey: string;
+      baseUrl?: string;
+      model?: string;
+      maxTokens?: number;
+      reasoningEffort?: string;
+    }>('llm', { apiKey: '' });
     this.apiKey = llmConfig.apiKey;
     this.baseUrl = llmConfig.baseUrl ?? 'https://openrouter.ai/api/v1';
     this.model = llmConfig.model ?? 'openai/gpt-4o-mini';
     this.maxTokens = llmConfig.maxTokens ?? 1024;
+    this.reasoningEffort = llmConfig.reasoningEffort;
   }
 
   async translateAndSummarize(input: {
@@ -83,12 +92,21 @@ Do not include any other text, markdown, or explanation outside the JSON.`;
           model: this.model,
           temperature: 0.3,
           max_tokens: this.maxTokens,
+          // Modelos com raciocínio (ex.: Gemini Flash) gastam max_tokens pensando;
+          // LLM_REASONING_EFFORT permite reduzir ou desligar isso.
+          ...(this.reasoningEffort
+            ? { reasoning_effort: this.reasoningEffort }
+            : {}),
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userMessage },
           ],
         }),
       });
+
+      if (response.status === 429) {
+        throw new LlmRateLimitError(await response.text());
+      }
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${await response.text()}`);

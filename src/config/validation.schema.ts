@@ -14,10 +14,11 @@ export const validationSchema = Joi.object({
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('1h'),
 
-  // Spotify
-  SPOTIFY_CLIENT_ID: Joi.string().required(),
-  SPOTIFY_CLIENT_SECRET: Joi.string().required(),
-  SPOTIFY_SHOW_ID: Joi.string().required(),
+  // Spotify: opcionais enquanto o HttpSpotifyProvider não estiver em uso
+  // (os episódios vêm do feed RSS em PODCAST_FEED_URL)
+  SPOTIFY_CLIENT_ID: Joi.string().optional(),
+  SPOTIFY_CLIENT_SECRET: Joi.string().optional(),
+  SPOTIFY_SHOW_ID: Joi.string().optional(),
 
   // Feed RSS do podcast (Anchor/Spotify for Podcasters)
   PODCAST_FEED_URL: Joi.string().uri().optional(),
@@ -29,6 +30,10 @@ export const validationSchema = Joi.object({
   // Serviço de scrap
   SCRAP_API_KEY: Joi.string().required(),
   SCRAP_CRON: Joi.string().default('0 */12 * * *'),
+  SCRAP_CRON_ENABLED: Joi.boolean().default(false),
+  // Proteções para cotas de LLM (padrões pensados para o Gemini gratuito: 5 RPM, 20 RPD)
+  SCRAP_MAX_ARTICLES_PER_RUN: Joi.number().integer().min(1).default(9),
+  SCRAP_LLM_DELAY_MS: Joi.number().integer().min(0).default(13000),
 
   // LLM (AI Gateway -> OpenRouter por padrão)
   LLM_PROVIDER: Joi.string().default('openrouter'),
@@ -36,4 +41,6 @@ export const validationSchema = Joi.object({
   LLM_API_BASE_URL: Joi.string().uri().default('https://openrouter.ai/api/v1'),
   LLM_MODEL: Joi.string().default('openai/gpt-4o-mini'),
   LLM_MAX_TOKENS: Joi.number().default(1024),
+  // Repassado como reasoning_effort (ex.: none, low, medium, high) quando definido
+  LLM_REASONING_EFFORT: Joi.string().optional(),
 });

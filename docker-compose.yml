@@ -1,0 +1,37 @@
+# Ambiente local.
+#   docker compose up -d                       -> só o MongoDB (rode a API com npm run start:dev)
+#   docker compose --profile app up -d --build -> MongoDB + API na mesma imagem usada em produção
+services:
+  mongo:
+    image: mongo:8
+    container_name: mongo_local
+    ports:
+      - '27017:27017'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: password
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test:
+        ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    profiles: ['app']
+    build: .
+    container_name: bussola_api
+    env_file: .env
+    environment:
+      # dentro da rede do compose o Mongo responde pelo nome do serviço
+      MONGODB_URI: mongodb://root:password@mongo:27017/?authSource=admin
+    ports:
+      - '3000:3000'
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo_data:
