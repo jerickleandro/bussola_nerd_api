@@ -73,19 +73,25 @@ export class ScrapService {
       }
     }
 
-    // 2. Processamento: até maxArticlesPerRun pendentes, mais novos primeiro,
-    //    com pausa entre chamadas para respeitar o limite por minuto do LLM
-    const pending = await this.scrapedArticleRepository.findPending({
-      createdAfter: new Date(Date.now() - PENDING_MAX_AGE_MS),
-      maxAttempts: MAX_ATTEMPTS,
-      limit: this.maxArticlesPerRun,
-    });
+    // 2. Processamento dos pendentes com o LLM
+    return this.processPending();
+  }
+
+  // Processa até `limit` pendentes (mais novos primeiro, últimas 48 h, menos de
+  // MAX_ATTEMPTS falhas), com pausa de `delayMs` entre chamadas ao LLM.
+  // Usado pela cron e pelo script manual com o Claude (src/scripts/claude-news).
+  async processPending(
+    options: { limit?: number; delayMs?: number } = {},
+  ): Promise<ParsedArticleWithSummary[]> {
+    const limit = options.limit ?? this.maxArticlesPerRun;
+    const delayMs = options.delayMs ?? this.llmDelayMs;
+    const pending = await this.findPendingArticles(limit);
     const categories = await this.getArticleCategories();
     const results: ParsedArticleWithSummary[] = [];
 
     for (const [index, doc] of pending.entries()) {
-      if (index > 0) {
-        await this.wait(this.llmDelayMs);
+      if (index > 0 && delayMs > 0) {
+        await this.wait(delayMs);
       }
       try {
         const processed = await this.processArticle(
@@ -110,6 +116,15 @@ export class ScrapService {
       `Scrap pipeline completed: ${results.length} articles saved (${pending.length} pending were selected)`,
     );
     return results;
+  }
+
+  // Pendentes que o próximo processamento escolheria, na mesma ordem
+  findPendingArticles(limit: number): Promise<PendingScrapedArticle[]> {
+    return this.scrapedArticleRepository.findPending({
+      createdAfter: new Date(Date.now() - PENDING_MAX_AGE_MS),
+      maxAttempts: MAX_ATTEMPTS,
+      limit,
+    });
   }
 
   protected wait(ms: number): Promise<void> {
