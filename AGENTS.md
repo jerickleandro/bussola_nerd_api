@@ -49,7 +49,7 @@ npm run news:claude -- --dry-run   # manual: process pending scraped news with t
 | `categories` | `/categories` CRUD | Soft delete (`isActive: false`). Slugs starting with `podcast-` are excluded from scraping |
 | `contents` | `/contents` CRUD | `NEWS` \| `ARTICLE`, `DRAFT` \| `PUBLISHED`. GET/PATCH by **slug**, DELETE by **id**. `?categories=<slug>` filters by category slug. `?order=mixed` (default) interleaves sources within each day, `?order=recent` is plain newest first (see below) |
 | `podcasts` | `/podcasts/episodes`, `/podcasts/:id`, `POST /podcasts/create`, `POST /podcasts/trigger` | `trigger` imports episodes from the Anchor RSS feed (`PODCAST_FEED_URL`); dedup by `spotifyId` (= RSS guid) |
-| `reviews` | `/reviews`, `/reviews/reviewer?reviewer=<id>` | Types `FILME`, `SERIE`, `GAME`, `LIVRO`. Validates that every user in `scores`/`reviewer` exists |
+| `reviews` | `/reviews`, `/reviews/reviewer?reviewer=<id>` | Types `FILME`, `SERIE`, `GAME`, `LIVRO`. Validates that every user in `scores`/`reviewer` exists. Optional `coverImageUrl`: image of the reviewed work. PATCH accepts the full document from GET; `_id`, `createdAt`, `updatedAt` and `__v` are ignored |
 | `releases` | `GET /releases?year=&month=`, `POST /releases/sync` | Whole controller is `@Public()`. Live calls to TheMovieDB `/movie/upcoming` (pt-BR, region BR); nothing is stored |
 | `schedule` | `/schedule` CRUD | Events `ANIME`, `LIVE`, `EPISODE`, `VIDEO`. GET/PATCH by **slug**, DELETE by **id**. Sorted by `eventDate` asc |
 | `scrap` | `POST /scrap/trigger` (ADMIN) | News scraping pipeline, see below |
@@ -132,7 +132,7 @@ To add a portal, append to `portals` in `scrap.config.ts`. To add a new source t
 - Specs live next to the source in `src/` as `*.spec.ts`. `contents.integration.spec.ts` is the reference: `@nestjs/testing` + supertest, mocked repository via its token, a `MockAuthGuard` as `APP_GUARD` that honors `@Public()`, and the same `ValidationPipe` options as `main.ts`. Replicate that setup for new controller tests.
 - Unit tests mock collaborators through their tokens (`{ provide: TOKEN, useValue: mock }`); they must not touch MongoDB or the network.
 - E2E: `test/` + `test/jest-e2e.json` (`*.e2e-spec.ts`). The only e2e test is the Nest boilerplate: it boots the full `AppModule` (needs Mongo and a complete `.env`) and expects `GET /` to return 200 without a token, which the global JWT guard rejects. Don't rely on it.
-- Coverage is low: only `contents` (including the mixed-sources pipeline), `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the Swagger basic-auth middleware, the env `validationSchema`, the seed categories and `AppController` have specs.
+- Coverage is low: only `contents` (including the mixed-sources pipeline), `reviews` (controller), `ScrapService`, `ScrapScheduler`, `OpenRouterProvider`, the Swagger basic-auth middleware, the env `validationSchema`, the seed categories and `AppController` have specs.
 
 ## Gotchas
 
