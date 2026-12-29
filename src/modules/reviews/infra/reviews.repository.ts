@@ -12,7 +12,7 @@ export class ReviewsMongooseRepository implements ReviewsRepository {
     return this.reviewModel.find().lean().exec();
   }
 
-  async findByReviewer(id: string[]): Promise<any[]> {
+  async findByReviewer(id: string[]): Promise<Review[]> {
     return this.reviewModel
       .find({ reviewer: { $in: id } })
       .lean()
