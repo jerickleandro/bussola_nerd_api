@@ -18,6 +18,10 @@ export class UsersService {
     return this.usersRepository.findById(id);
   }
 
+  async findNamesByIds(ids: string[]) {
+    return this.usersRepository.findNamesByIds(ids);
+  }
+
   async findByEmail(email: string) {
     return this.usersRepository.findByEmail(email);
   }

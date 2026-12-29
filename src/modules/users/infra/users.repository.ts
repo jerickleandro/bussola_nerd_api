@@ -1,6 +1,9 @@
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { UsersRepository } from '../domain/interfaces/users.repository.interface';
+import { isValidObjectId, Model } from 'mongoose';
+import type {
+  UserName,
+  UsersRepository,
+} from '../domain/interfaces/users.repository.interface';
 import { User, UserDocument } from './schemas/user.schema';
 
 export class UsersMongooseRepository implements UsersRepository {
@@ -15,6 +18,15 @@ export class UsersMongooseRepository implements UsersRepository {
 
   async findById(id: string): Promise<User | null> {
     return this.userModel.findById(id).lean().exec();
+  }
+
+  async findNamesByIds(ids: string[]): Promise<UserName[]> {
+    const users = await this.userModel
+      .find({ _id: { $in: ids.filter((id) => isValidObjectId(id)) } })
+      .select('name')
+      .lean()
+      .exec();
+    return users.map((user) => ({ id: String(user._id), name: user.name }));
   }
 
   async findByEmail(email: string): Promise<User | null> {

@@ -44,7 +44,7 @@ describe('Reviews — Integration', () => {
     update: jest.fn(),
     delete: jest.fn(),
   };
-  const mockUsersService = { findById: jest.fn() };
+  const mockUsersService = { findById: jest.fn(), findNamesByIds: jest.fn() };
 
   const coverImageUrl = 'https://example.com/capa.jpg';
   const validPayload = {
@@ -119,6 +119,72 @@ describe('Reviews — Integration', () => {
 
     expect(res.status).toBe(400);
     expect(mockRepository.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['/api/v1/reviews', '/api/v1/reviews/reviewer?reviewer=user-1'])(
+    'should include the name of who gave each score in GET %s',
+    async (url) => {
+      const reviews = [
+        {
+          _id: '1',
+          title: 'Review 1',
+          scores: [
+            { score: 9, userId: 'user-1' },
+            { score: 9.5, userId: 'user-2' },
+          ],
+        },
+        { _id: '2', scores: [{ score: 7, userId: 'user-1' }] },
+      ];
+      mockRepository.findAll.mockResolvedValue(reviews);
+      mockRepository.findByReviewer.mockResolvedValue(reviews);
+      mockUsersService.findNamesByIds.mockResolvedValue([
+        { id: 'user-1', name: 'Ana' },
+      ]);
+
+      const res = await request(app.getHttpServer()).get(url);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([
+        {
+          _id: '1',
+          title: 'Review 1',
+          scores: [
+            { score: 9, userId: 'user-1', userName: 'Ana' },
+            { score: 9.5, userId: 'user-2', userName: null },
+          ],
+        },
+        { _id: '2', scores: [{ score: 7, userId: 'user-1', userName: 'Ana' }] },
+      ]);
+      expect(mockUsersService.findNamesByIds).toHaveBeenCalledTimes(1);
+      expect(mockUsersService.findNamesByIds).toHaveBeenCalledWith([
+        'user-1',
+        'user-2',
+      ]);
+    },
+  );
+
+  it('should accept userName in scores but never save it', async () => {
+    const scores = [{ score: 9, userId: 'user-1', userName: 'Ana' }];
+    mockRepository.update.mockResolvedValue({ _id: '1' });
+
+    const patched = await request(app.getHttpServer())
+      .patch('/api/v1/reviews/1')
+      .send({ scores });
+    const created = await post({ ...validPayload, scores });
+
+    expect(patched.status).toBe(200);
+    expect(created.status).toBe(201);
+    const [, updateData] = mockRepository.update.mock.calls[0] as [
+      string,
+      object,
+    ];
+    const [createData] = mockRepository.create.mock.calls[0] as [
+      { scores: object[] },
+    ];
+    expect(updateData).toStrictEqual({
+      scores: [{ score: 9, userId: 'user-1' }],
+    });
+    expect(createData.scores).toStrictEqual([{ score: 9, userId: 'user-1' }]);
   });
 
   it('should update coverImageUrl', async () => {
