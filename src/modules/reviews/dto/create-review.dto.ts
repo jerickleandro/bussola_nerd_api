@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   ValidateNested,
 } from 'class-validator';
 import { ScoreDto } from './score-review.dto';
@@ -36,6 +37,11 @@ export class CreateReviewDto {
 
   @IsString()
   synopsis: string;
+
+  /** URL da imagem (capa/pôster) da obra analisada */
+  @IsOptional()
+  @IsUrl()
+  coverImageUrl?: string;
 
   @IsArray()
   @IsString({ each: true })

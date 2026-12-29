@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ReviewsService } from './domain/reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
+import { UpdateReviewDto } from './dto/update-review.dto';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import { Public } from '../../common/decorators/public.decorator';
@@ -42,7 +43,7 @@ export class ReviewsController {
 
   @Roles(Role.EDITOR, Role.ADMIN)
   @Patch(':id')
-  update(@Body() body: Partial<CreateReviewDto>, @Param('id') id: string) {
+  update(@Body() body: UpdateReviewDto, @Param('id') id: string) {
     return this.reviewsService.update(id, body);
   }
 

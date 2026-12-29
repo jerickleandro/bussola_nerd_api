@@ -739,7 +739,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Review de teste\",\n  \"scores\": [\n    {\n      \"score\": 8.5,\n      \"userId\": \"{{userId}}\"\n    }\n  ],\n  \"type\": \"GAME\",\n  \"year\": 2026,\n  \"genres\": [\"RPG\"],\n  \"platforms\": [\"PC\"],\n  \"synopsis\": \"Sinopse do item avaliado.\",\n  \"cast\": [\"Pessoa 1\"],\n  \"director\": \"Diretor Teste\",\n  \"author\": \"Autor Teste\",\n  \"publisher\": \"Publisher Teste\",\n  \"review\": \"Texto completo da review.\",\n  \"urlPodcastEpisode\": \"https://open.spotify.com/episode/example\",\n  \"urlIdPodcastEpisode\": \"spotify-test-id\"\n}"
+              "raw": "{\n  \"title\": \"Review de teste\",\n  \"scores\": [\n    {\n      \"score\": 8.5,\n      \"userId\": \"{{userId}}\"\n    }\n  ],\n  \"type\": \"GAME\",\n  \"year\": 2026,\n  \"genres\": [\"RPG\"],\n  \"platforms\": [\"PC\"],\n  \"synopsis\": \"Sinopse do item avaliado.\",\n  \"coverImageUrl\": \"https://example.com/capa.jpg\",\n  \"cast\": [\"Pessoa 1\"],\n  \"director\": \"Diretor Teste\",\n  \"author\": \"Autor Teste\",\n  \"publisher\": \"Publisher Teste\",\n  \"review\": \"Texto completo da review.\",\n  \"urlPodcastEpisode\": \"https://open.spotify.com/episode/example\",\n  \"urlIdPodcastEpisode\": \"spotify-test-id\"\n}"
             },
             "url": {
               "raw": "{{apiUrl}}/reviews",
